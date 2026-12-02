@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+from .categories import CATEGORIES, normalize_category
+from .clean import clean_description, llm_payload_for_transactions
+from .llm_client import LLMClient
+from .schemas import Extraction
+
+SYSTEM_PROMPT = """You extract transaction metadata.
+Return ONLY JSON: {"extractions":[{"id":"...","payee":"...","channel":"...","category":"...","confidence":0.0}]}
+Rules:
+- Use only the provided cleaned descriptions. Do not guess amounts or balances.
+- category must be one of the fixed list provided.
+- payee: merchant/person/entity name, short.
+- channel: one of Card, Bank Transfer, Cash, Direct Debit, Online, Mobile, Check, Other.
+- confidence: 0 to 1.
+"""
+
+_cache: dict[str, Extraction] = {}
+
+
+def _cache_key(cleaned: str) -> str:
+    return hashlib.sha256(cleaned.lower().strip().encode("utf-8")).hexdigest()
+
+
+def _fallback(tx_id: str, cleaned: str) -> Extraction:
+    text = cleaned.lower()
+    channel = "Other"
+    if any(k in text for k in ["card", "pos", "visa", "mastercard"]):
+        channel = "Card"
+    elif any(k in text for k in ["transfer", "ach", "wire"]):
+        channel = "Bank Transfer"
+    elif any(k in text for k in ["atm", "cash"]):
+        channel = "Cash"
+    elif any(k in text for k in ["direct debit", "autopay"]):
+        channel = "Direct Debit"
+    elif any(k in text for k in ["online", "web"]):
+        channel = "Online"
+    return Extraction(id=tx_id, payee="Unknown", channel=channel, category="Other", confidence=0.0)
+
+
+def _parse_extractions(payload: Any, ids: list[str]) -> dict[str, Extraction]:
+    items = payload.get("extractions") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return {}
+    out: dict[str, Extraction] = {}
+    valid_ids = set(ids)
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        tx_id = str(item.get("id", ""))
+        if tx_id not in valid_ids:
+            continue
+        conf = item.get("confidence")
+        try:
+            conf_f = float(conf) if conf is not None else None
+        except Exception:
+            conf_f = None
+        if conf_f is not None:
+            conf_f = max(0.0, min(1.0, conf_f))
+        out[tx_id] = Extraction(
+            id=tx_id,
+            payee=str(item.get("payee") or "Unknown").strip()[:80] or "Unknown",
+            channel=str(item.get("channel") or "Other").strip()[:40] or "Other",
+            category=normalize_category(str(item.get("category") or "Other")),
+            confidence=conf_f,
+        )
+    return out
+
+
+async def extract_transactions(transactions: list[dict[str, str]], client: LLMClient | None = None) -> list[Extraction]:
+    # transactions: [{"id","description"}]
+    payload = llm_payload_for_transactions(transactions)
+    results: dict[str, Extraction] = {}
+    to_query: list[dict[str, str]] = []
+
+    for item in payload:
+        tx_id = item["id"]
+        cleaned = item["cleaned_description"]
+        key = _cache_key(cleaned)
+        if key in _cache:
+            cached = _cache[key]
+            results[tx_id] = cached.model_copy(update={"id": tx_id})
+        else:
+            to_query.append(item)
+
+    if to_query:
+        llm = client or LLMClient()
+        user = json.dumps({"categories": CATEGORIES, "transactions": to_query}, ensure_ascii=False)
+        try:
+            raw = await llm.chat_json(SYSTEM_PROMPT, user)
+            parsed = _parse_extractions(raw, [t["id"] for t in to_query])
+        except Exception:
+            parsed = {}
+
+        for item in to_query:
+            tx_id = item["id"]
+            cleaned = item["cleaned_description"]
+            ext = parsed.get(tx_id) or _fallback(tx_id, cleaned)
+            _cache[_cache_key(cleaned)] = ext.model_copy(update={"id": ""})
+            results[tx_id] = ext
+
+    # Preserve input order
+    ordered: list[Extraction] = []
+    for t in transactions:
+        tx_id = str(t.get("id", ""))
+        if tx_id in results:
+            ordered.append(results[tx_id])
+        else:
+            ordered.append(_fallback(tx_id, clean_description(str(t.get("description", "")))))
+    return ordered
