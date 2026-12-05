@@ -33,5 +33,16 @@ def test_extract_falls_back_on_llm_failure():
     txs = [{"id": "tx-1", "description": "CARD POS COFFEE"}]
     out = asyncio.run(extract_transactions(txs, client=FailingLLM()))
     assert out[0].id == "tx-1"
-    assert out[0].category == "Other"
+    assert out[0].category == "Food"
     assert out[0].payee == "Unknown"
+
+
+def test_fallback_guesses_category_from_description():
+    txs = [
+        {"id": "t1", "description": "ACME CORP PAYROLL"},
+        {"id": "t2", "description": "RENT PAYMENT APT 12B"},
+        {"id": "t3", "description": "UBER TRIP 8X23"},
+        {"id": "t4", "description": "UNKNOWN POS 993322"},
+    ]
+    out = asyncio.run(extract_transactions(txs, client=FailingLLM()))
+    assert [e.category for e in out] == ["Income", "Housing", "Transport", "Other"]

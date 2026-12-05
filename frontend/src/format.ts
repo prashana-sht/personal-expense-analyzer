@@ -1,5 +1,5 @@
 export function money(value: number, currency?: string | null): string {
-  const code = (currency || "USD").toUpperCase().slice(0, 3) || "USD";
+  const code = (currency || "NPR").toUpperCase().slice(0, 3) || "NPR";
   try {
     return new Intl.NumberFormat(undefined, {
       style: "currency",

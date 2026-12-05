@@ -1,6 +1,6 @@
 Account,Checking ****1234
 Period,2026-01-01 to 2026-03-31
-Currency,USD
+Currency,NPR
 
 date,description,amount,balance
 2026-01-01,ACME CORP PAYROLL,3500.00,8500.00

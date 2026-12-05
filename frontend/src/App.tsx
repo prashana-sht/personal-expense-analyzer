@@ -39,7 +39,7 @@ export default function App() {
     getCategories().then(setCategories).catch(() => setCategories([]));
   }, []);
 
-  const currency = parsed?.header.currency ?? "USD";
+  const currency = parsed?.header.currency ?? "NPR";
 
   const reviewable = useMemo(
     () =>
