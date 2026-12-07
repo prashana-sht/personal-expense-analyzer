@@ -46,3 +46,19 @@ def test_fallback_guesses_category_from_description():
     ]
     out = asyncio.run(extract_transactions(txs, client=FailingLLM()))
     assert [e.category for e in out] == ["Income", "Housing", "Transport", "Other"]
+
+
+class CaptureLLM:
+    def __init__(self):
+        self.system = None
+
+    async def chat_json(self, system, user, timeout=30.0):
+        self.system = system
+        return {"extractions": []}
+
+
+def test_extract_uses_custom_system_prompt():
+    llm = CaptureLLM()
+    txs = [{"id": "tx-prompt-1", "description": "UNSEEN MERCHANT ZZZ PROMPT TEST"}]
+    asyncio.run(extract_transactions(txs, client=llm, system_prompt="  custom rules  "))
+    assert llm.system == "custom rules"

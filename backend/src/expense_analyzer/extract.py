@@ -95,7 +95,11 @@ def _parse_extractions(payload: Any, ids: list[str]) -> dict[str, Extraction]:
     return out
 
 
-async def extract_transactions(transactions: list[dict[str, str]], client: LLMClient | None = None) -> list[Extraction]:
+async def extract_transactions(
+    transactions: list[dict[str, str]],
+    client: LLMClient | None = None,
+    system_prompt: str | None = None,
+) -> list[Extraction]:
     # transactions: [{"id","description"}]
     payload = llm_payload_for_transactions(transactions)
     results: dict[str, Extraction] = {}
@@ -113,9 +117,10 @@ async def extract_transactions(transactions: list[dict[str, str]], client: LLMCl
 
     if to_query:
         llm = client or LLMClient()
+        prompt = system_prompt.strip() if system_prompt and system_prompt.strip() else SYSTEM_PROMPT
         user = json.dumps({"categories": CATEGORIES, "transactions": to_query}, ensure_ascii=False)
         try:
-            raw = await llm.chat_json(SYSTEM_PROMPT, user)
+            raw = await llm.chat_json(prompt, user)
             parsed = _parse_extractions(raw, [t["id"] for t in to_query])
         except Exception:
             parsed = {}

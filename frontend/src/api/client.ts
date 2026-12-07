@@ -38,11 +38,12 @@ export async function getSampleFile(): Promise<File> {
 
 export async function extractMetadata(
   transactions: { id: string; description: string }[],
+  systemPrompt: string,
 ): Promise<ExtractResponse> {
   return request<ExtractResponse>("/statements/extract", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ transactions }),
+    body: JSON.stringify({ transactions, system_prompt: systemPrompt }),
   });
 }
 

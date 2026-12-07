@@ -23,6 +23,14 @@ import type {
 type Busy = "parse" | "extract" | "analyze" | null;
 
 const DEFAULT_GOAL: GoalInput = { goal_amount: 10000, current_savings: 0, monthly_target: null };
+const DEFAULT_PROMPT = `You extract transaction metadata.
+Return ONLY JSON: {"extractions":[{"id":"...","payee":"...","channel":"...","category":"...","confidence":0.0}]}
+Rules:
+- Use only the provided cleaned descriptions. Do not guess amounts or balances.
+- category must be one of the fixed list provided.
+- payee: merchant/person/entity name, short.
+- channel: one of Card, Bank Transfer, Cash, Direct Debit, Online, Mobile, Check, Other.
+- confidence: 0 to 1.`;
 
 export default function App() {
   const [parsed, setParsed] = useState<ParseResponse | null>(null);
@@ -30,10 +38,12 @@ export default function App() {
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [goal, setGoal] = useState<GoalInput>(DEFAULT_GOAL);
+  const [systemPrompt, setSystemPrompt] = useState(DEFAULT_PROMPT);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [extracted, setExtracted] = useState(false);
 
   useEffect(() => {
     getCategories().then(setCategories).catch(() => setCategories([]));
@@ -63,39 +73,10 @@ export default function App() {
     try {
       const res = await parseStatement(file);
       setParsed(res);
-      const initial = toReviewed(res.transactions);
-      setTransactions(initial);
+      setTransactions(toReviewed(res.transactions));
       setAnalysis(null);
       setDirty(false);
-
-      if (initial.length > 0) {
-        setBusy("extract");
-        try {
-          const extracted = await extractMetadata(
-            initial.map((t) => ({ id: t.id, description: t.description })),
-          );
-          const byId = new Map(extracted.extractions.map((e) => [e.id, e]));
-          setTransactions((prev) =>
-            prev.map((t) => {
-              const e = byId.get(t.id);
-              return e
-                ? { ...t, payee: e.payee, channel: e.channel, category: e.category, confidence: e.confidence }
-                : t;
-            }),
-          );
-          if (extracted.extractions.every((e) => e.payee === "Unknown")) {
-            setNotice(
-              "No merchant data came back from extraction (LLM may not be configured). You can still edit rows manually and analyze.",
-            );
-          }
-        } catch (e) {
-          setError(
-            `Statement parsed, but automatic extraction failed: ${
-              e instanceof Error ? e.message : String(e)
-            }. You can edit rows manually.`,
-          );
-        }
-      }
+      setExtracted(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -111,6 +92,40 @@ export default function App() {
       await loadFile(file);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      setBusy(null);
+    }
+  }
+
+  async function runExtract() {
+    if (!systemPrompt.trim() || transactions.length === 0) return;
+    setError(null);
+    setNotice(null);
+    setBusy("extract");
+    try {
+      const res = await extractMetadata(
+        transactions.map((t) => ({ id: t.id, description: t.description })),
+        systemPrompt,
+      );
+      const byId = new Map(res.extractions.map((e) => [e.id, e]));
+      setTransactions((prev) =>
+        prev.map((t) => {
+          const e = byId.get(t.id);
+          return e
+            ? { ...t, payee: e.payee, channel: e.channel, category: e.category, confidence: e.confidence }
+            : t;
+        }),
+      );
+      setExtracted(true);
+      setDirty(false);
+      setAnalysis(null);
+      if (res.extractions.length > 0 && res.extractions.every((e) => e.payee === "Unknown")) {
+        setNotice(
+          "Extraction returned no merchant names (LLM may not be configured). You can still edit rows manually and analyze.",
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
       setBusy(null);
     }
   }
@@ -161,7 +176,8 @@ export default function App() {
   }
 
   const hasData = parsed !== null;
-  const canAnalyze = reviewable.length > 0 && busy === null;
+  const canExtract = reviewable.length > 0 && systemPrompt.trim().length > 0 && busy === null;
+  const canAnalyze = reviewable.length > 0 && extracted && busy === null;
 
   return (
     <div className="min-h-screen">
@@ -217,6 +233,24 @@ export default function App() {
               warnings={parsed.warnings}
             />
 
+            <section className="card">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">System prompt</h2>
+                  <p className="text-xs text-slate-500">Edit the extraction instructions, then run extraction.</p>
+                </div>
+                <button className="btn-primary" onClick={runExtract} disabled={!canExtract}>
+                  {busy === "extract" ? "Extracting…" : extracted ? "Re-run extraction" : "Extract metadata"}
+                </button>
+              </div>
+              <textarea
+                className="input min-h-[10rem] font-mono text-xs"
+                value={systemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
+                placeholder="Enter the system prompt for extraction…"
+              />
+            </section>
+
             <TransactionTable
               transactions={reviewable}
               categories={categories}
@@ -225,11 +259,13 @@ export default function App() {
               onExport={exportCsv}
             />
 
-            {busy === "extract" && (
-              <p className="text-center text-sm text-slate-500">Extracting payee and category…</p>
+            {!extracted && busy !== "extract" && (
+              <p className="text-center text-sm text-slate-500">
+                Enter a system prompt and click “Extract metadata” to see results.
+              </p>
             )}
 
-            {!analysis && busy !== "analyze" && (
+            {extracted && !analysis && busy !== "analyze" && (
               <div className="card flex flex-col items-center gap-2 py-8 text-center">
                 <p className="text-sm text-slate-600">
                   Review the extracted fields, then generate your insights.

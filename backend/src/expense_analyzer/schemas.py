@@ -30,6 +30,7 @@ class ParseResponse(BaseModel):
 
 class ExtractRequest(BaseModel):
     transactions: list[dict[str, str]]  # expects id, description
+    system_prompt: str | None = None
 
 
 class Extraction(BaseModel):
