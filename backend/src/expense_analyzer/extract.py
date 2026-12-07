@@ -4,7 +4,7 @@ import hashlib
 import json
 from typing import Any
 
-import httpx
+from openai import OpenAIError
 
 from .categories import CATEGORIES, normalize_category
 from .clean import clean_description, llm_payload_for_transactions
@@ -127,13 +127,8 @@ async def extract_transactions(
             # Configuration failures should be reported to the caller rather
             # than silently converted into guessed metadata.
             raise ValueError(str(exc)) from exc
-        except httpx.HTTPStatusError as exc:
-            detail = exc.response.text[:500].strip() or exc.response.reason_phrase
-            raise RuntimeError(
-                f"LLM provider returned HTTP {exc.response.status_code}: {detail}"
-            ) from exc
-        except httpx.RequestError as exc:
-            raise RuntimeError(f"Could not reach the LLM provider: {exc}") from exc
+        except OpenAIError as exc:
+            raise RuntimeError(f"Groq request failed: {exc}") from exc
         except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
             raise RuntimeError(f"LLM provider returned an invalid response: {exc}") from exc
         parsed = _parse_extractions(raw, [t["id"] for t in to_query])

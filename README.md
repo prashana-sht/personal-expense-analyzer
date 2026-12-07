@@ -38,13 +38,13 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -U pip setuptools
 pip install -e '.[dev]'
-cp ../.env.example .env      # set LLM_API_KEY for live extraction
+cp ../.env.example .env      # set GROQ_API_KEY for live extraction
 uvicorn expense_analyzer.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 API base: `http://127.0.0.1:8000/api/v1` · Swagger: `http://127.0.0.1:8000/docs`
 
-Without `LLM_API_KEY`, extraction safely falls back to `Unknown / Other`; parsing and analysis still work.
+Set `GROQ_API_KEY` in `.env` for metadata extraction. Without it, extraction returns a configuration error; parsing and analysis still work.
 
 ### Endpoints
 

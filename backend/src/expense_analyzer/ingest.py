@@ -69,7 +69,7 @@ def _detect_type(amount: float, row: dict[str, Any], type_col: str | None) -> st
         normalized = raw.strip().replace(".", "")
         if normalized in {"cr", "credit", "deposit", "income"}:
             return "income" if amount >= 0 else "expense"
-        if normalized in {"dr", "debit", "withdrawal", "expense"}:
+        if normalized in {"dr", "db", "debit", "withdrawal", "expense"}:
             return "expense"
     if amount > 0:
         return "income"
@@ -161,7 +161,7 @@ def parse_csv(content: bytes) -> ParseResponse:
         # to indicate direction. Normalize those values for downstream analysis.
         if type_col and amount_col:
             direction = str(row_dict.get(type_col, "")).strip().lower().replace(".", "")
-            if direction in {"dr", "debit", "withdrawal", "expense"}:
+            if direction in {"dr", "db", "debit", "withdrawal", "expense"}:
                 amount = -abs(amount)
             elif direction in {"cr", "credit", "deposit", "income"}:
                 amount = abs(amount)
