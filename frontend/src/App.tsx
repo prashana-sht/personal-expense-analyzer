@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   analyzeStatement,
+  askAboutAnalysis,
   extractMetadata,
   getCategories,
   getSampleFile,
@@ -20,7 +21,7 @@ import type {
   Transaction,
 } from "./types";
 
-type Busy = "parse" | "extract" | "analyze" | null;
+type Busy = "parse" | "extract" | "analyze" | "ask" | null;
 
 const DEFAULT_GOAL: GoalInput = { goal_amount: 10000, current_savings: 0, monthly_target: null };
 const DEFAULT_PROMPT = `You extract transaction metadata.
@@ -44,6 +45,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [extracted, setExtracted] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<string | null>(null);
 
   useEffect(() => {
     getCategories().then(setCategories).catch(() => setCategories([]));
@@ -75,6 +78,7 @@ export default function App() {
       setParsed(res);
       setTransactions(toReviewed(res.transactions));
       setAnalysis(null);
+      setAnswer(null);
       setDirty(false);
       setExtracted(false);
     } catch (e) {
@@ -137,6 +141,7 @@ export default function App() {
     try {
       const res = await analyzeStatement(txs, nextGoal.goal_amount > 0 ? nextGoal : null);
       setAnalysis(res);
+      setAnswer(null);
       setDirty(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -147,6 +152,22 @@ export default function App() {
 
   async function startAnalysis() {
     await runAnalysis();
+  }
+
+  async function askQuestion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!analysis || !question.trim()) return;
+    setError(null);
+    setAnswer(null);
+    setBusy("ask");
+    try {
+      const res = await askAboutAnalysis(question.trim(), currency, analysis);
+      setAnswer(res.answer);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
   }
 
   function handleGoalChange(next: GoalInput) {
@@ -278,6 +299,24 @@ export default function App() {
 
             {analysis && (
               <>
+                <section className="card">
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                    Ask about your statement
+                  </h2>
+                  <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={askQuestion}>
+                    <input
+                      className="input flex-1"
+                      value={question}
+                      onChange={(e) => setQuestion(e.target.value)}
+                      placeholder="What is my total expense?"
+                      aria-label="Ask a question about your statement"
+                    />
+                    <button className="btn-primary" type="submit" disabled={busy !== null || !question.trim()}>
+                      {busy === "ask" ? "Asking…" : "Ask"}
+                    </button>
+                  </form>
+                  {answer && <p className="mt-3 text-sm text-slate-700">{answer}</p>}
+                </section>
                 <InsightsCharts
                   byCategory={analysis.by_category}
                   byMonth={analysis.by_month}
@@ -305,7 +344,7 @@ export default function App() {
       </main>
 
       <footer className="mx-auto max-w-6xl px-6 pb-8 text-xs text-slate-400">
-        Backend: FastAPI · Frontend: React + Vite. Amounts and balances are never sent for extraction.
+        Backend: FastAPI · Frontend: React + Vite. Extraction uses cleaned descriptions; asking a question sends aggregate summaries to Groq.
       </footer>
     </div>
   );

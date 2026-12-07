@@ -1,5 +1,6 @@
 import type {
   AnalyzeResponse,
+  AskResponse,
   ExtractResponse,
   GoalInput,
   ParseResponse,
@@ -55,6 +56,18 @@ export async function analyzeStatement(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ transactions, goal: goal ?? null }),
+  });
+}
+
+export async function askAboutAnalysis(
+  question: string,
+  currency: string,
+  analysis: AnalyzeResponse,
+): Promise<AskResponse> {
+  return request<AskResponse>("/statements/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, currency, analysis }),
   });
 }
 

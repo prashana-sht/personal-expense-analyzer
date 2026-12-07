@@ -134,3 +134,13 @@ class AnalyzeResponse(BaseModel):
     unusual: list[UnusualTransaction]
     budget: list[BudgetItem]
     goal_timeline: GoalTimeline | None = None
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    currency: str = "NPR"
+    analysis: AnalyzeResponse
+
+
+class AskResponse(BaseModel):
+    answer: str

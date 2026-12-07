@@ -116,6 +116,10 @@ export interface AnalyzeResponse {
   goal_timeline: GoalTimeline | null;
 }
 
+export interface AskResponse {
+  answer: string;
+}
+
 export interface GoalInput {
   goal_amount: number;
   current_savings: number;

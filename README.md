@@ -2,7 +2,7 @@
 
 Local full-stack app for analyzing personal expense CSV statements.
 
-- **Backend** (`backend/`): FastAPI. Parses the statement header and transaction table, uses an OpenAI-compatible LLM to extract payee/channel/category from **cleaned descriptions only** (never amounts or balances), then computes insights locally.
+- **Backend** (`backend/`): FastAPI. Parses the statement header and transaction table, uses Groq to extract payee/channel/category from cleaned descriptions, computes insights locally, and can answer questions using aggregate summaries.
 - **Frontend** (`frontend/`): React + Vite + TypeScript + Tailwind + Recharts. Upload, review extracted rows, view charts, budget, and savings-goal timeline.
 
 ## Layout
@@ -52,6 +52,7 @@ Set `GROQ_API_KEY` in `.env` for metadata extraction. Without it, extraction ret
 - `POST /statements/parse` - CSV upload -> header + transactions + warnings
 - `POST /statements/extract` - `{transactions:[{id,description}]}` -> payee/channel/category
 - `POST /statements/analyze` - reviewed transactions + optional goal -> insights/plan
+- `POST /statements/ask` - a question + computed summaries -> grounded answer
 
 ### Tests
 
@@ -79,7 +80,7 @@ Production build: `npm run build` (outputs `frontend/dist/`).
 
 ## Privacy
 
-`backend/src/expense_analyzer/clean.py` strips amounts, balances, account/card-like numbers, long refs, and dates. The extraction endpoint sends only `{id, cleaned_description}` to the LLM. Enforced by `backend/tests/test_clean.py`.
+`backend/src/expense_analyzer/clean.py` strips amounts, balances, account/card-like numbers, long refs, and dates. Metadata extraction sends only `{id, cleaned_description}` to Groq. When asking a question, the app sends aggregate totals and category/month summaries; it does not send individual transactions or descriptions for Q&A.
 
 ## Notes
 

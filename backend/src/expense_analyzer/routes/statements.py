@@ -1,16 +1,27 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from openai import OpenAIError
 
 from ..analyze import analyze
 from ..categories import CATEGORIES
 from ..extract import extract_transactions
 from ..ingest import parse_csv
+from ..llm_client import LLMClient
 from ..plan import compute_goal_timeline
-from ..schemas import AnalyzeRequest, AnalyzeResponse, ExtractRequest, ExtractResponse, ParseResponse
+from ..schemas import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    AskRequest,
+    AskResponse,
+    ExtractRequest,
+    ExtractResponse,
+    ParseResponse,
+)
 
 router = APIRouter()
 
@@ -73,3 +84,43 @@ async def analyze_statement(req: AnalyzeRequest):
         )
         result.goal_timeline = compute_goal_timeline(req.goal, txs, suggested_monthly)
     return result
+
+
+@router.post("/statements/ask", response_model=AskResponse)
+async def ask_about_analysis(req: AskRequest):
+    llm = LLMClient()
+    prompt = (
+        "Answer the user's question using only the provided computed financial summaries. "
+        "Never invent or recalculate unavailable values. For totals, repeat the supplied values "
+        "exactly. If the summaries do not contain the answer, say so. Return JSON with one key: "
+        '"answer" (string).'
+    )
+    data = {
+        "question": req.question,
+        "currency": req.currency,
+        "analysis": {
+            "summary": req.analysis.summary.model_dump(),
+            "by_category": [item.model_dump() for item in req.analysis.by_category],
+            "by_month": [item.model_dump() for item in req.analysis.by_month],
+            "budget": [item.model_dump() for item in req.analysis.budget],
+            "goal_timeline": (
+                req.analysis.goal_timeline.model_dump()
+                if req.analysis.goal_timeline is not None
+                else None
+            ),
+        },
+    }
+    try:
+        result = await llm.chat_json(prompt, json.dumps(data, ensure_ascii=False))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except OpenAIError as exc:
+        raise HTTPException(status_code=502, detail=f"Groq request failed: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=502, detail="Groq returned invalid JSON") from exc
+    answer = result.get("answer") if isinstance(result, dict) else None
+    if not isinstance(answer, str) or not answer.strip():
+        raise HTTPException(status_code=502, detail="LLM returned no usable answer")
+    return AskResponse(answer=answer.strip())
