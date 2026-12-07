@@ -39,7 +39,6 @@ export default function App() {
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [goal, setGoal] = useState<GoalInput>(DEFAULT_GOAL);
-  const [systemPrompt, setSystemPrompt] = useState(DEFAULT_PROMPT);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -81,6 +80,7 @@ export default function App() {
       setAnswer(null);
       setDirty(false);
       setExtracted(false);
+      await runExtract(toReviewed(res.transactions));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -100,15 +100,15 @@ export default function App() {
     }
   }
 
-  async function runExtract() {
-    if (!systemPrompt.trim() || transactions.length === 0) return;
+  async function runExtract(txs: ReviewedTransaction[] = transactions) {
+    if (txs.length === 0) return;
     setError(null);
     setNotice(null);
     setBusy("extract");
     try {
       const res = await extractMetadata(
-        transactions.map((t) => ({ id: t.id, description: t.description })),
-        systemPrompt,
+        txs.map((t) => ({ id: t.id, description: t.description })),
+        DEFAULT_PROMPT,
       );
       const byId = new Map(res.extractions.map((e) => [e.id, e]));
       setTransactions((prev) =>
@@ -197,7 +197,6 @@ export default function App() {
   }
 
   const hasData = parsed !== null;
-  const canExtract = reviewable.length > 0 && systemPrompt.trim().length > 0 && busy === null;
   const canAnalyze = reviewable.length > 0 && extracted && busy === null;
 
   return (
@@ -254,24 +253,6 @@ export default function App() {
               warnings={parsed.warnings}
             />
 
-            <section className="card">
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">System prompt</h2>
-                  <p className="text-xs text-slate-500">Edit the extraction instructions, then run extraction.</p>
-                </div>
-                <button className="btn-primary" onClick={runExtract} disabled={!canExtract}>
-                  {busy === "extract" ? "Extracting…" : extracted ? "Re-run extraction" : "Extract metadata"}
-                </button>
-              </div>
-              <textarea
-                className="input min-h-[10rem] font-mono text-xs"
-                value={systemPrompt}
-                onChange={(e) => setSystemPrompt(e.target.value)}
-                placeholder="Enter the system prompt for extraction…"
-              />
-            </section>
-
             <TransactionTable
               transactions={reviewable}
               categories={categories}
@@ -280,9 +261,13 @@ export default function App() {
               onExport={exportCsv}
             />
 
-            {!extracted && busy !== "extract" && (
+            {busy === "extract" && (
+              <p className="text-center text-sm text-slate-500">Extracting payees, channels, and categories…</p>
+            )}
+
+            {!extracted && busy !== "extract" && !error && (
               <p className="text-center text-sm text-slate-500">
-                Enter a system prompt and click “Extract metadata” to see results.
+                Upload a statement to automatically identify payees, channels, and categories.
               </p>
             )}
 
