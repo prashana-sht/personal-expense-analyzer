@@ -49,7 +49,12 @@ async def parse_statement(file: UploadFile = File(...)):
 async def extract(req: ExtractRequest):
     # Privacy boundary: extract_transactions cleans descriptions and sends only id+cleaned_description to LLM.
     txs = [t for t in req.transactions if t.get("id") and t.get("description") is not None]
-    extractions = await extract_transactions(txs, system_prompt=req.system_prompt)
+    try:
+        extractions = await extract_transactions(txs, system_prompt=req.system_prompt)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     return ExtractResponse(extractions=extractions)
 
 

@@ -15,12 +15,12 @@ HEADER_KEYS = {
 }
 
 DATE_COLS = {"date", "transaction date", "posted date", "posting date"}
-DESC_COLS = {"description", "details", "narration", "merchant", "payee", "memo"}
+DESC_COLS = {"description", "details", "narration", "merchant", "payee", "memo", "name"}
 AMOUNT_COLS = {"amount", "transaction amount", "amt", "value"}
 DEBIT_COLS = {"debit", "withdrawal", "spent", "expense"}
 CREDIT_COLS = {"credit", "deposit", "received", "income"}
 BALANCE_COLS = {"balance", "running balance", "closing balance"}
-TYPE_COLS = {"type", "transaction type", "dr/cr"}
+TYPE_COLS = {"type", "transaction type", "dr/cr", "drcr", "dr cr"}
 
 
 def _find_col(columns: list[str], candidates: set[str]) -> str | None:
@@ -66,9 +66,10 @@ def _parse_amount(row: dict[str, Any], amount_col: str | None, debit_col: str | 
 def _detect_type(amount: float, row: dict[str, Any], type_col: str | None) -> str:
     if type_col:
         raw = str(row.get(type_col, "")).lower()
-        if any(k in raw for k in ["credit", "deposit", "income", "cr"]):
+        normalized = raw.strip().replace(".", "")
+        if normalized in {"cr", "credit", "deposit", "income"}:
             return "income" if amount >= 0 else "expense"
-        if any(k in raw for k in ["debit", "withdrawal", "expense", "dr"]):
+        if normalized in {"dr", "debit", "withdrawal", "expense"}:
             return "expense"
     if amount > 0:
         return "income"
@@ -156,6 +157,14 @@ def parse_csv(content: bytes) -> ParseResponse:
         if amount is None:
             amount = 0.0
             warnings.append(f"Row {idx}: could not parse amount; set to 0.")
+        # Many bank exports store amount as an unsigned value and use DrCr
+        # to indicate direction. Normalize those values for downstream analysis.
+        if type_col and amount_col:
+            direction = str(row_dict.get(type_col, "")).strip().lower().replace(".", "")
+            if direction in {"dr", "debit", "withdrawal", "expense"}:
+                amount = -abs(amount)
+            elif direction in {"cr", "credit", "deposit", "income"}:
+                amount = abs(amount)
         bal_raw = row_dict.get(balance_col) if balance_col else None
         balance = None
         if bal_raw is not None and str(bal_raw).strip() != "":
