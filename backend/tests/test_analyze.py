@@ -33,3 +33,13 @@ def test_unusual_has_reason():
     res = analyze(sample_txs())
     assert any(u.id == "7" for u in res.unusual)
     assert all(u.reason for u in res.unusual)
+
+
+def test_by_month_handles_mixed_date_formats():
+    txs = [
+        {"id": "1", "date": "2026-11-01", "description": "a", "amount": 500, "type": "income", "category": "Income", "payee": "x"},
+        {"id": "2", "date": "2026-11-21 20:26:12", "description": "b", "amount": -200, "type": "expense", "category": "Food", "payee": "y"},
+    ]
+    months = analyze(txs).by_month
+    assert len(months) == 1
+    assert (months[0].income, months[0].expense) == (500, 200)

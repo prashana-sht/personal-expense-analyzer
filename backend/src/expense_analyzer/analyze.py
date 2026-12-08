@@ -22,7 +22,8 @@ def _to_df(transactions: list[dict]) -> pd.DataFrame:
     df = pd.DataFrame(transactions)
     if df.empty:
         return df
-    df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    # Bank exports mix date-only and date-time strings; infer per value.
+    df["date"] = pd.to_datetime(df["date"], errors="coerce", format="mixed")
     df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0.0)
     df["category"] = df.get("category", "Other").fillna("Other").map(normalize_category)
     df["payee"] = df.get("payee", "Unknown").fillna("Unknown").astype(str)

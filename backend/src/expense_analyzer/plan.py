@@ -31,7 +31,7 @@ def compute_goal_timeline(goal: GoalInput, transactions: list[dict], suggested_m
     df = pd.DataFrame(transactions)
     observed_monthly = None
     if not df.empty:
-        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+        df["date"] = pd.to_datetime(df["date"], errors="coerce", format="mixed")
         df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0.0)
         df["month"] = df["date"].dt.to_period("M").astype(str)
         df = df[df["month"] != "NaT"]
