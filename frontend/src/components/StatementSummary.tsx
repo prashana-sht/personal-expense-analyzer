@@ -3,10 +3,9 @@ import type { StatementHeader } from "../types";
 interface Props {
   header: StatementHeader;
   count: number;
-  warnings: string[];
 }
 
-export default function StatementSummary({ header, count, warnings }: Props) {
+export default function StatementSummary({ header, count }: Props) {
   const fields = [
     { label: "Account", value: header.account },
     { label: "Period", value: header.period },
@@ -27,16 +26,6 @@ export default function StatementSummary({ header, count, warnings }: Props) {
           </div>
         ))}
       </div>
-      {warnings.length > 0 && (
-        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          <p className="font-semibold">Parse warnings</p>
-          <ul className="mt-1 list-inside list-disc space-y-0.5">
-            {warnings.map((w, i) => (
-              <li key={i}>{w}</li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }

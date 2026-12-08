@@ -15,3 +15,9 @@ app.add_middleware(
 )
 
 app.include_router(statements_router, prefix="/api/v1")
+
+
+# Root alias for health probes (the versioned route lives in the router).
+@app.get("/health")
+async def health():
+    return {"status": "ok"}

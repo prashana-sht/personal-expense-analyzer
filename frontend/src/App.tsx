@@ -250,7 +250,6 @@ export default function App() {
             <StatementSummary
               header={parsed.header}
               count={parsed.transactions.length}
-              warnings={parsed.warnings}
             />
 
             <TransactionTable
